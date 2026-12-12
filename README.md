@@ -6,6 +6,8 @@ It runs entirely in your browser. There is no server, no account and no data upl
 
 ![Market mode with a per-unit tax, incidence split and elasticity regions](docs/screenshot-market-tax.png)
 
+> **On Windows and not a programmer?** Follow [WINDOWS.md](WINDOWS.md): install Node.js, download the ZIP and double-click `start-windows.bat`. No Git or command line needed.
+
 ## Requirements
 
 - [Node.js](https://nodejs.org/) 20.19+ or 22.12+ (includes `npm`)

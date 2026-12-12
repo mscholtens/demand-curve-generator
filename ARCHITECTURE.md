@@ -14,6 +14,7 @@ This document is for developers and coding agents who continue work on this proj
   | `npm run typecheck` | Type-check only |
   | `npm run build` | Type-check plus static build into `dist/` |
 
+- **Windows users**: `WINDOWS.md` is a step-by-step guide for non-technical people (Node.js installer, GitHub "Download ZIP", double-click `start-windows.bat`). `start-windows.bat` checks for Node.js, runs `npm install` on the first start and then `npm run dev -- --open`. It must keep CRLF line endings (`.gitattributes`). If you change the port, the start command, the Node.js requirement or the export/undo buttons, update `WINDOWS.md` too.
 - **Rule of thumb**: economics lives in `src/model/` as pure functions with tests. Modes in `src/modes/` turn state into a declarative `GraphSpec`. `src/render/GraphView.tsx` draws any `GraphSpec`. React UI chrome lives in `src/ui/`.
 
 ## Folder layout
