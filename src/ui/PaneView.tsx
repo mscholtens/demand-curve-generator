@@ -20,6 +20,7 @@ export function PaneView({
   drawing,
   onDrawClick,
   onGesture,
+  showAnalysis,
   dispatch,
 }: {
   idx: number;
@@ -30,13 +31,14 @@ export function PaneView({
   double: boolean;
   drawing: DrawingState | null;
   onGesture: (on: boolean) => void;
+  showAnalysis: boolean;
   onDrawClick: (graphId: string, pt: Pt) => void;
   dispatch: Dispatch<Action>;
 }) {
   const other = idx === 0 ? 1 : 0;
   return (
     <section
-      className={`pane${active && double ? ' active' : ''}${output.graphs.length > 1 ? ' multi' : ''}`}
+      className={`pane${active && double ? ' active' : ''}${output.graphs.length > 1 ? ' multi' : ''}${showAnalysis ? '' : ' no-analysis'}`}
       onPointerDownCapture={() => {
         if (!active) dispatch({ type: 'setActive', pane: idx });
       }}
@@ -81,7 +83,7 @@ export function PaneView({
           );
         })}
       </div>
-      <AnalysisPanel sections={output.analysis} />
+      {showAnalysis && <AnalysisPanel sections={output.analysis} />}
     </section>
   );
 }

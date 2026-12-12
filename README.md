@@ -46,6 +46,14 @@ The `dist/` folder is a static site. You can host it on any web server. Browsers
 - **Analysis**: every pane lists equations, intercepts, equilibria, elasticities, surplus values and the decision rules that apply.
 - **Legend** (under each graph): click a curve or area to hide or show it. **Points & notes** toggles all labelled points. The legend is not exported.
 - **Controls** (bottom): formula fields, sliders and number fields for every parameter, plus toggles for what to show.
+- **View bar** (top edge of the controls):
+  - **▾ Controls** collapses or expands the controls. Drag the handle on their top edge to give them more or less height, and double-click it to restore the default.
+  - **▤ Analysis** shows or hides the analysis panel.
+  - **Zoom − / % / +** changes the graph size. Click the percentage to return to 100%.
+  - **Ctrl + mouse wheel** (⌘ + wheel on a Mac) over a graph zooms too, as does pinching on a trackpad. Plain scrolling still scrolls the page.
+  - **⤢ Fit** (the default) shrinks the graphs so each graph and its legend fit in the visible area. It never goes below about 55%; below that the graph area scrolls.
+
+  On a small laptop, collapse the controls while you look at a graph, and expand them when you need to change something. These view settings are saved, but aren't part of undo or *Reset all*, and they don't affect exports.
 
 ### Direct manipulation
 

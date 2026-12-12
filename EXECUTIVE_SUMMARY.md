@@ -28,6 +28,7 @@ Supporting features:
 - A legend under every graph for showing or hiding each curve and area.
 - Curve labels, equilibrium labels and axis tags can be renamed by clicking them, e.g. D_old and D_new, or E_A and E_B.
 - Two independent graphs side by side for before/after comparisons.
+- Zoom, fit-to-window, and collapsible control and analysis panels, so it also works on small laptop screens.
 - Custom colors and line styles, with a black-and-white preset for printing.
 - Shaded area markings (A, B, C…) for exam-style questions.
 - One-click export to high-resolution PNG or to SVG (vector graphics for slides and print).

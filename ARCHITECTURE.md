@@ -54,6 +54,7 @@ src/
     reducer.ts            Single reducer, Action union, localStorage load/save with defensive merge
     reducer.test.ts
     history.ts            Undo/redo layer around the reducer (coalescing, gestures)
+    view.ts               View preferences (controls/analysis open, zoom, controls height): own localStorage key, not in history
     history.test.ts
   ui/
     controls.tsx          Group, Param (slider + number), NumberInput, FormulaInput, Toggle, Segmented, Readout, AxesControls
@@ -103,6 +104,16 @@ History { past, present: AppState, future }   (state/history.ts; only `present` 
   - **Gestures:** GraphView calls `onGesture(true/false)` around a curve drag, and everything in between is one step regardless of pauses. Use the same mechanism for any new continuous interaction.
   - Keyboard shortcuts are ignored while a text-like input has focus, so the browser's own text undo works there.
   - History is in memory only. Reload starts with an empty history.
+- **View (zoom and panels).**
+  - `useViewPrefs()` (`state/view.ts`) is separate from AppState on purpose: it describes the screen, not the diagram, so it isn't undoable, isn't reset by *Reset all*, and never affects exports.
+  - App sets the CSS variable `--graph-w` on `main`. `.graph` uses it as `max-width` and caps its flex basis at 420px.
+  - A numeric zoom gives `--graph-w = base × zoom`, where the base is 820px in single layout and 760px in double layout.
+  - Fit measures the first `.graph-canvas` (its top offset in `main` plus the legend height) on `ResizeObserver` and on changes. It uses the largest width at which canvas and legend fit, limited to the range `FIT_MIN_WIDTH`…base. Updates smaller than 4px are ignored to avoid layout feedback loops.
+  - **Wheel zoom:** App adds a non-passive native `wheel` listener on `main`, because React's `onWheel` is passive and can't `preventDefault`.
+    - Only Ctrl/⌘ + wheel over a `.graph` zooms. Trackpad pinches arrive as Ctrl + wheel. Plain wheel events are left alone, so scrolling keeps working.
+    - `wheelZoom()` (in `state/view.ts`) is smooth rather than stepped: about ±14% per 100px of `deltaY`, with line- and page-mode deltas converted. It is clamped to the `ZOOM_STEPS` range.
+    - Zooming with the wheel switches from Fit to a fixed zoom.
+  - `ViewBar` and `ControlsGrip` are in `ui/ViewBar.tsx`. The grip sets `controlsHeight`, the max-height of `.controlbar-body`.
 - **Persistence.** `saveState` runs on every state change. `loadState` runs `mergeDefaults(defaults, saved)`, which keeps only known keys of the right type. Adding new state fields is therefore backwards compatible without migrations. If you rename or retype a field, bump the storage key in `state/reducer.ts` (`demand-curve-generator/v1`) or write a migration.
 
 ## Conventions
@@ -204,6 +215,7 @@ History { past, present: AppState, future }   (state/history.ts; only `present` 
 | 21 | **Undo/redo as a history layer around the reducer**, in memory only, with steps merged by key and time window and by drag gesture. | The reducer and all components stay unchanged. Merging keeps one slider movement or drag from filling the history with hundreds of steps. Persisting history would mostly grow localStorage for little benefit. |
 | 22 | **SVG export as one combined document with nested `<svg>` elements.** | Graph SVGs already use inline attributes only, so the export is the on-screen drawing itself: no rasterization and nothing to restyle. Nested `<svg>` elements keep each graph's viewBox and clip-path ids (unique per pane and graph). |
 | 23 | **Label renaming as a per-graph override layer, edited by clicking the label in the graph.** | Builders keep generating sensible default names, including shift numbering. The user's names sit on top and survive parameter changes. Clicking the label itself is the most direct way to say which label you mean, compared with a separate list of ids. |
+| 24 | **Zoom with fit-to-window as the default, and collapsible and resizable panels; view preferences kept outside AppState.** | Small laptop screens couldn't show a whole graph. Fit adapts automatically, and manual zoom covers the rest. Fit has a minimum width because a graph below about 450px is unreadable, and scrolling is better than that. Keeping view preferences out of AppState keeps undo, Reset all and exports about the diagram only. |
 
 ## Testing
 
