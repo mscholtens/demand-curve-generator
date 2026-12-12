@@ -30,7 +30,7 @@ import {
   unitElasticPoint,
   type InterventionType,
 } from '../model/market';
-import { parseDemand, parseSupply, FormulaError } from '../model/parse';
+import { parseDemand, parseSupply, formulaError as errorText } from '../model/parse';
 import { fmt, niceCeil, roundTo } from '../model/math';
 import { demandLine, supplyLine, dragDemand, dragSupply, pair, pct, change, makeId } from './common';
 import { Group, Param, Toggle, Segmented, Readout, AxesControls, FormulaInput, NumberInput } from '../ui/controls';
@@ -398,7 +398,6 @@ export function clearMarket(s: MarketState): MarketState {
 
 // ---- Controls ------------------------------------------------------------------
 
-const errorText = (e: unknown) => (e instanceof FormulaError ? e.message : 'Could not read this formula');
 
 export function MarketControls({ s, update }: { s: MarketState; update: Updater<MarketState> }) {
   const set = (patch: Partial<MarketState>) => update((st) => ({ ...st, ...patch }));

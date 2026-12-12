@@ -14,7 +14,10 @@ import {
   mc,
   totalCost,
   variableCost,
-  isValidCubic,
+  isValidCost,
+  costFromMC,
+  costFromTC,
+  tcCoeffs,
   qMinAVC,
   minAVC,
   qMinATC,
@@ -33,7 +36,8 @@ import {
 } from '../model/cost';
 import { fmt, niceCeil, sample, roundTo } from '../model/math';
 import { hline, dragVertical, makeId } from './common';
-import { Group, Param, Toggle, AxesControls, NumberInput } from '../ui/controls';
+import { Group, Param, Toggle, AxesControls, NumberInput, FormulaInput } from '../ui/controls';
+import { FormulaError, formulaError, parseNamed } from '../model/parse';
 
 /** "100 + 30q − 4q² + 0.25q³" */
 export function polyString(coeffs: number[], v = 'q'): string {
@@ -158,7 +162,7 @@ function buildShortRun(s: CostsState, update: Updater<CostsState>): ModeOutput {
   const k = cur.k;
   const P = cur.p;
   const o = priceTakerOutcome(k, P);
-  const valid = isValidCubic(k);
+  const valid = isValidCost(k);
   const q0 = X / 500;
 
   const curves: CurveSpec[] = [];
@@ -217,7 +221,18 @@ function buildShortRun(s: CostsState, update: Updater<CostsState>): ModeOutput {
   }
 
   const graphs: GraphSpec[] = [
-    { id: 'costs', title: 'Short-run costs & profit maximization', xLabel: 'Quantity (q)', yLabel: 'Price, cost', xMax: X, yMax: Y, areas, curves, points, texts },
+    {
+      id: 'costs',
+      title: 'Short-run costs & profit maximization',
+      xLabel: 'Quantity (q)',
+      yLabel: 'Price, cost',
+      xMax: X,
+      yMax: Y,
+      areas,
+      curves,
+      points,
+      texts,
+    },
   ];
 
   if (s.show.totals) {
@@ -229,7 +244,15 @@ function buildShortRun(s: CostsState, update: Updater<CostsState>): ModeOutput {
     ];
     const tPoints: PointSpec[] = [];
     if (s.show.price) {
-      tCurves.push({ id: 'tr', label: 'TR', points: [[0, 0], [X * 1.5, P * X * 1.5]], color: 'tr' });
+      tCurves.push({
+        id: 'tr',
+        label: 'TR',
+        points: [
+          [0, 0],
+          [X * 1.5, P * X * 1.5],
+        ],
+        color: 'tr',
+      });
       if (o.q > 0) {
         tCurves.push({
           id: 'pi',
@@ -276,7 +299,7 @@ function buildShortRun(s: CostsState, update: Updater<CostsState>): ModeOutput {
         { label: 'AFC', value: `${fmt(k.fc)}/q` },
         { label: 'MC', value: polyString([k.a, -2 * k.b, 3 * k.c]) },
       ],
-      notes: valid ? undefined : ['⚠ Invalid parameters: need c > 0 and a > b²/(3c) for positive, U-shaped MC.'],
+      notes: valid ? undefined : [COST_INVALID],
     },
     {
       title: `Key points${suffix}`,
@@ -317,7 +340,11 @@ function scenarioSection(scs: CostScenario[]): AnalysisSection {
   const rows = scs.flatMap((sc) => {
     const o = priceTakerOutcome(sc.k, sc.p);
     return [
-      { label: sc.n === 0 ? 'Base' : `${sc.name}: ${describeShift(sc)}`, value: `P = ${fmt(sc.p)} → q* = ${fmt(o.q)}`, emphasis: sc === scs[scs.length - 1] },
+      {
+        label: sc.n === 0 ? 'Base' : `${sc.name}: ${describeShift(sc)}`,
+        value: `P = ${fmt(sc.p)} → q* = ${fmt(o.q)}`,
+        emphasis: sc === scs[scs.length - 1],
+      },
       { label: '  Profit / status', value: `${fmt(o.profit)} (${o.status})` },
       { label: '  Shutdown / break-even price', value: `${fmt(minAVC(sc.k))} / ${fmt(minATC(sc.k))}` },
     ];
@@ -353,11 +380,13 @@ function buildLongRun(s: CostsState, update: Updater<CostsState>): ModeOutput {
     weight: 0.7,
   }));
   curves.push(
-    ...scenarioCurves('mc', scs, (sc) => ({ points: sample((q) => lratc(sc.lr, q), q0, X * 1.05), color: 'lratc', weight: 1.4 }), 'LRATC').map((c) => ({
-      ...c,
-      id: `l${c.id}`,
-      group: `l${c.group}`,
-    })),
+    ...scenarioCurves('mc', scs, (sc) => ({ points: sample((q) => lratc(sc.lr, q), q0, X * 1.05), color: 'lratc', weight: 1.4 }), 'LRATC').map(
+      (c) => ({
+        ...c,
+        id: `l${c.id}`,
+        group: `l${c.group}`,
+      }),
+    ),
   );
   if (s.show.lrmc) curves.push({ id: 'lrmc', label: 'LRMC', points: sample((q) => lrmc(lr, q), q0, X * 1.05), color: 'lrmc' });
   if (s.show.price) {
@@ -451,7 +480,20 @@ function buildLongRun(s: CostsState, update: Updater<CostsState>): ModeOutput {
   }
 
   return {
-    graphs: [{ id: 'longrun', title: 'Long-run average cost', xLabel: 'Quantity (q)', yLabel: 'Price, cost', xMax: X, yMax: Y, areas, curves, points, texts }],
+    graphs: [
+      {
+        id: 'longrun',
+        title: 'Long-run average cost',
+        xLabel: 'Quantity (q)',
+        yLabel: 'Price, cost',
+        xMax: X,
+        yMax: Y,
+        areas,
+        curves,
+        points,
+        texts,
+      },
+    ],
     analysis,
   };
 }
@@ -464,15 +506,88 @@ export function clearCosts(s: CostsState): CostsState {
 
 // ---- Controls ------------------------------------------------------------------
 
-export function CostParamsControls({ k, onChange, title = 'Cost function' }: { k: CostParams; onChange: (k: CostParams) => void; title?: string }) {
+const COST_INVALID = '⚠ MC must be positive and rise with q (c > 0 with a > b²/(3c), or c = 0 with b < 0) for a price-taking firm.';
+
+/**
+ * Read a typed cost formula: "TC = …" (up to q³; the constant is FC), "VC = …" (keeps FC) or "MC = …"
+ * (up to q², keeps FC). `allowFlatMC` (monopoly) accepts constant, rising or falling MC; otherwise MC must rise eventually.
+ */
+export function parseCostFormula(text: string, current: CostParams, allowFlatMC = false): CostParams {
+  const r = parseNamed(text, ['TC', 'VC', 'MC'], 3, false);
+  let k: CostParams;
+  if (r.name === 'MC') {
+    if (r.coeffs.length > 3) throw new FormulaError('MC can be at most quadratic (up to q²)');
+    k = costFromMC(r.coeffs, current.fc);
+  } else if (r.name === 'VC') {
+    if (Math.abs(r.coeffs[0]) > 1e-12) throw new FormulaError('VC has no constant term (that is FC)');
+    k = costFromTC([current.fc, ...r.coeffs.slice(1)]);
+  } else k = costFromTC(r.coeffs);
+  if (k.fc < 0) throw new FormulaError('Fixed cost cannot be negative');
+  // A monopolist only needs a sensible MC (constant, rising or falling, starting at or above 0, not bending
+  // downward); a price taker also needs MC to rise, or it has no supply curve.
+  const monopolyOk = k.a >= 0 && k.c >= 0;
+  if (allowFlatMC ? !monopolyOk : !isValidCost(k)) {
+    throw new FormulaError(
+      allowFlatMC
+        ? 'MC must start at or above 0 and may not bend downward (no negative q² term)'
+        : 'MC must stay positive and rise with q (a price-taking firm needs a supply curve)',
+    );
+  }
+  return k;
+}
+
+export function CostParamsControls({
+  k,
+  onChange,
+  title = 'Cost function',
+  formula = true,
+  allowFlatMC = false,
+}: {
+  k: CostParams;
+  onChange: (k: CostParams) => void;
+  title?: string;
+  /** Show the TC/MC formula field. */
+  formula?: boolean;
+  allowFlatMC?: boolean;
+}) {
   return (
     <Group title={`${title}: TC = FC + aq − bq² + cq³`}>
-      <Param label="FC" value={k.fc} min={0} max={500} step={5} inputMax={1e6} onChange={(fc) => onChange({ ...k, fc })} />
-      <Param label="a" value={k.a} min={1} max={100} step={0.5} inputMax={1e6} onChange={(a) => onChange({ ...k, a })} />
-      <Param label="b" value={k.b} min={0} max={20} step={0.1} inputMax={1e6} onChange={(b) => onChange({ ...k, b })} />
-      <Param label="c" value={k.c} min={0.01} max={2} step={0.01} inputMin={0.0001} inputMax={1e6} onChange={(c) => onChange({ ...k, c })} />
-      {!isValidCubic(k) && <p className="warn">Need c &gt; 0 and a &gt; b²/(3c) for U-shaped curves.</p>}
+      {formula && <CostFormulaInput k={k} onChange={onChange} allowFlatMC={allowFlatMC} />}
+      <Param label="FC" value={k.fc} min={0} max={Math.max(500, k.fc)} step={5} inputMax={1e6} onChange={(fc) => onChange({ ...k, fc })} />
+      <Param label="a" value={k.a} min={0} max={Math.max(100, k.a)} step={0.5} inputMax={1e6} onChange={(a) => onChange({ ...k, a })} />
+      <Param
+        label="b"
+        value={k.b}
+        min={Math.min(-5, k.b)}
+        max={Math.max(20, k.b)}
+        step={0.1}
+        inputMin={-1e6}
+        inputMax={1e6}
+        onChange={(b) => onChange({ ...k, b })}
+      />
+      <Param label="c" value={k.c} min={0} max={Math.max(2, k.c)} step={0.01} inputMin={0} inputMax={1e6} onChange={(c) => onChange({ ...k, c })} />
+      {!isValidCost(k) && !(allowFlatMC && k.b === 0 && k.c === 0) && <p className="warn">{COST_INVALID.slice(2)}</p>}
     </Group>
+  );
+}
+
+/** Formula field for a cost function: shows the current TC and accepts TC, VC or MC formulas. */
+export function CostFormulaInput({ k, onChange, allowFlatMC = false }: { k: CostParams; onChange: (k: CostParams) => void; allowFlatMC?: boolean }) {
+  return (
+    <FormulaInput
+      ariaLabel="Cost formula"
+      width={250}
+      value={`TC = ${polyString(tcCoeffs(k))}`}
+      placeholder="TC = 100 + 30q − 4q² + 0.25q³ or MC = 10 + 2q"
+      onCommit={(text) => {
+        try {
+          onChange(parseCostFormula(text, k, allowFlatMC));
+          return null;
+        } catch (e) {
+          return formulaError(e);
+        }
+      }}
+    />
   );
 }
 
@@ -532,7 +647,11 @@ export function CostsControls({ s, update }: { s: CostsState; update: Updater<Co
               ΔP
             </span>
             <NumberInput value={sh.dP} step={1} width={56} ariaLabel="Change in price" onChange={(dP) => setShift(i, { dP })} />
-            <button className="btn icon" title="Remove shift" onClick={() => update((st) => ({ ...st, shifts: st.shifts.filter((x) => x.id !== sh.id) }))}>
+            <button
+              className="btn icon"
+              title="Remove shift"
+              onClick={() => update((st) => ({ ...st, shifts: st.shifts.filter((x) => x.id !== sh.id) }))}
+            >
               ✕
             </button>
           </div>
@@ -542,7 +661,11 @@ export function CostsControls({ s, update }: { s: CostsState; update: Updater<Co
         <button
           className="btn small"
           disabled={s.shifts.length >= MAX_SHIFTS}
-          onClick={() => update((st) => (st.shifts.length >= MAX_SHIFTS ? st : { ...st, shifts: [...st.shifts, { id: makeId(), on: true, dFC: 0, dVC: 5, dP: 0 }] }))}
+          onClick={() =>
+            update((st) =>
+              st.shifts.length >= MAX_SHIFTS ? st : { ...st, shifts: [...st.shifts, { id: makeId(), on: true, dFC: 0, dVC: 5, dP: 0 }] },
+            )
+          }
         >
           ＋ Add shift
         </button>
@@ -561,13 +684,37 @@ export function CostsControls({ s, update }: { s: CostsState; update: Updater<Co
     return (
       <>
         <Group title="LRATC = A − Bq + Cq²">
+          <FormulaInput
+            ariaLabel="LRATC formula"
+            width={230}
+            value={`LRATC = ${polyString([lr.A, -lr.B, lr.C])}`}
+            placeholder="LRATC = 50 − 4q + 0.2q²"
+            onCommit={(text) => {
+              try {
+                const c = parseNamed(text, ['LRATC', 'LAC', 'ATC'], 2, false).coeffs;
+                const next = { ...lr, A: c[0] ?? 0, B: -(c[1] ?? 0), C: c[2] ?? 0 };
+                if (!isValidLongRun(next)) throw new FormulaError('LRATC must be U-shaped (positive q² term) with a positive minimum');
+                setLr(next);
+                return null;
+              } catch (e) {
+                return formulaError(e);
+              }
+            }}
+          />
           <Param label="A" value={lr.A} min={1} max={200} step={1} inputMax={1e6} onChange={(A) => setLr({ A })} />
           <Param label="B" value={lr.B} min={0} max={20} step={0.1} inputMax={1e6} onChange={(B) => setLr({ B })} />
           <Param label="C" value={lr.C} min={0.01} max={2} step={0.01} inputMin={0.0001} inputMax={1e6} onChange={(C) => setLr({ C })} />
           {!isValidLongRun(lr) && <p className="warn">Need C &gt; 0 and min LRATC &gt; 0.</p>}
         </Group>
         <Group title="Short-run plants">
-          <Param label="Number of SRATC" value={s.plantCount} min={1} max={7} step={1} onChange={(plantCount) => set({ plantCount: Math.round(plantCount) })} />
+          <Param
+            label="Number of SRATC"
+            value={s.plantCount}
+            min={1}
+            max={7}
+            step={1}
+            onChange={(plantCount) => set({ plantCount: Math.round(plantCount) })}
+          />
           <Param label="Curvature λ" value={lr.lambda} min={0.1} max={5} step={0.1} inputMin={0.01} onChange={(lambda) => setLr({ lambda })} />
         </Group>
         {priceGroup}

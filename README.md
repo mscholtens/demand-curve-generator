@@ -59,7 +59,7 @@ The `dist/` folder is a static site. You can host it on any web server. Browsers
 
 - **Drag curves** on the graph. Demand and supply move in parallel, and so do shifted curves. Tax curves, price lines and constant MC move up or down. The number fields update as you drag.
 - **Type exact values** in any number field. You can type values beyond a slider's range.
-- **Type formulas** for demand, supply and shifted curves, then press Enter. Examples:
+- **Type formulas** for any curve that has a formula field, then press Enter. Every mode has them. Linear demand and supply, for example:
   - `P = 100 − 2Q`
   - `Qd = 50 − 0.5P`
   - `2P = 200 − 4Q`
@@ -67,7 +67,18 @@ The `dist/` folder is a static site. You can host it on any web server. Browsers
   - `Qs = −10 + P`
   - `P = 10 + Q`
 
-  You can use P (or Pd, Ps), Q (or Qd, Qs), numbers, `+ − * /` and parentheses. A formula without `=` is read as `P = …`. If a formula can't be used, a message explains why, for example when demand doesn't slope downward.
+  You can use P (or Pd, Ps), Q (or Qd, Qs, q), numbers, `+ − * /`, powers (`Q^2`, `Q²`, `q³`) and parentheses. A formula without `=` is read as `P = …`. If a formula can't be used, a message explains why, for example when demand doesn't slope downward.
+
+  Other curves are typed with their name on the left:
+
+  | Where | Examples |
+  |---|---|
+  | Monopoly demand or MR (constant, linear or quadratic) | `P = 100 − 2Q`, `P = 100 − 0.1Q²`, `MR = 80`, `MR = 100 − 4Q + 0.03Q²` |
+  | Costs, in every mode with a firm | `TC = 100 + 30q − 4q² + 0.25q³`, `MC = 10 + 2q` (keeps FC), `MC = 20`, `VC = 5q + q²` |
+  | Long-run average cost | `LRATC = 60 − 4q + 0.2q²` |
+  | Externalities | `MEC = 10 + 0.5Q`, or the social curve `MSC = 30 + 1.5Q`, and `MEB` and `MSB` for a positive externality |
+
+  The formula fields always show the current curve, so you can also read the equation off them.
 
 ### Modes
 
@@ -76,8 +87,8 @@ The `dist/` folder is a static site. You can host it on any web server. Browsers
 | **Market** | Demand and supply, typed as formulas or set with sliders, in *P = a − bQ* or *Q = e − fP* form, with intercepts entered or calculated. **Up to 5 shifts** of demand or supply. Each shift is a parallel ΔQ move or its own formula, can be switched on and off, and the shifts apply in order with equilibria E₀ → E₁ → … → E₅. The analysis lists ΔQ, ΔP and the arc elasticity between stages. Point and arc elasticity, elastic and inelastic regions, and a probe point with a total-revenue box. Per-unit **tax or subsidy**: buyer and seller prices, consumer and producer incidence (amounts and shares), tax revenue or subsidy cost. **Welfare**: consumer surplus, producer surplus and deadweight loss. |
 | **Costs & Firm**, short run | AFC, AVC, ATC and MC from *TC = FC + aq − bq² + cq³*. A price-taker's profit maximization (P = MR = MC) with a profit or loss rectangle. The shutdown point (min AVC) and break-even point (min ATC). An optional total cost and revenue graph alongside. Quick buttons set a price for the profit, loss, break-even and shutdown cases. **Up to 5 shifts**, each a change in fixed cost (moves ATC and AFC), in variable cost per unit (moves MC, AVC and ATC) and/or in price. Original curves stay faded (MC₀, MC₁, …), and a comparison table shows q\*, profit and the shutdown and break-even prices for each scenario. |
 | **Costs & Firm**, long run | The LRATC envelope of several SRATC curves, LRMC, minimum efficient scale, and economies and diseconomies of scale. Entry or exit depending on the price. Shifts in variable cost and price apply here too. |
-| **Market Structures**: perfect competition | Firm and market graphs side by side. The short-run profit or loss, and the long-run adjustment: supply shifts until P = min ATC, with the implied number of firms. |
-| **Market Structures**: monopoly | Demand, MR, and either constant MC or U-shaped costs. MR = MC output, monopoly price, profit, Lerner index, and a comparison with the competitive outcome (consumer surplus, producer surplus, DWL). |
+| **Market Structures**: perfect competition | Market (left) and representative firm (right) side by side, with **up to 5 shocks**: demand (ΔQ), supply (ΔQ) or cost (ΔVC per unit), in any order. **Short run**: the number of firms is fixed; each shock gives a new equilibrium (E₀, E₁, …), and the firm graph shows the price lines, the cost curves after a cost shock and the profit or loss. **Long run** (constant-cost industry): **A** is the long-run equilibrium at P = min ATC. After each shock, **B** is the short-run equilibrium (profit or loss) and **C** the new long-run equilibrium after entry or exit. A demand increase gives profits and entry; a supply increase gives losses and exit back to A; a cost increase moves MC, ATC and market supply up, gives losses, and exit until the price equals the new min ATC (LRS moves up). **Start at LRE / SRE** chooses whether the path starts at A or at a short-run equilibrium that first adjusts to A, and the **entry/exit** checkbox per shock lets the path stop at B, so both SRE → LRE → SRE and LRE → SRE → LRE can be shown. The long-run supply curve LRS is drawn, and the number of firms is given at every step. Supply and cost-shock curves can be dragged too. |
+| **Market Structures**: monopoly | Demand and MR, either one typed as a formula (constant, linear or quadratic), with the other derived. **Marginal cost is constant, linear or quadratic** (*MC = m₀*, *m₀ + m₁Q* or *m₀ + m₁Q + m₂Q²*). Pick the shape and set it with sliders, or type it (`MC = 10 + 2Q`, `TC = 50 + 10Q + Q²`). There's an optional fixed cost for ATC and profit, and MC can be dragged up and down. MR = MC output, monopoly price, profit, Lerner index, and a comparison with the competitive outcome (consumer surplus, producer surplus, DWL). Constant MR (horizontal demand) shows the price-taker case. |
 | **Market Structures**: oligopoly | **Cartel** (default), with two graphs side by side:<br>• **Industry:** market demand, cartel MR and ΣMC (the firms' summed MC). MR = ΣMC sets Q\*_fix and p\*_fix. CS, PS and DWL are compared with the competitive outcome.<br>• **Individual firm:** MC and ATC, the quota q\*_fix at p\*_fix, and the profit at the quota. A cheater treats p\*_fix as MR and produces at p\*_fix = MC (q_cheat). The extra profit is shaded as the **incentive to cheat**.<br>The **kinked demand curve** (non-collusive oligopoly) is still available as a second model. |
 | **Externalities** | Negative (MSC = MPC + external cost) or positive (MSB = MPB + external benefit). Market and social optimum, over- or underproduction, DWL, the external cost or benefit area, and the Pigouvian tax or subsidy. |
 

@@ -8,7 +8,10 @@ import { priceEquation, type Demand, type Supply } from '../model/linear';
 import { externalityOutcome, type ExternalityType } from '../model/externality';
 import { fmt, niceCeil } from '../model/math';
 import { demandLine, supplyLine, dragDemand, dragSupply, pair } from './common';
-import { Group, Param, Toggle, Segmented, AxesControls } from '../ui/controls';
+import { Group, Param, Toggle, Segmented, AxesControls, FormulaInput } from '../ui/controls';
+import { DemandFormula, SupplyFormula } from '../ui/curveInputs';
+import { FormulaError, formulaError, parseNamed } from '../model/parse';
+import { polyString } from './costs';
 
 export function buildExternalities(s: ExternalitiesState, update: Updater<ExternalitiesState>): ModeOutput {
   const X = s.axes.xMax;
@@ -55,9 +58,29 @@ export function buildExternalities(s: ExternalitiesState, update: Updater<Extern
   if (s.show.dwl) areas.push({ id: 'dwl', label: 'DWL', points: o.polygons.dwl, color: 'dwl', value: o.dwl });
 
   const points: PointSpec[] = [];
-  if (o.market) points.push({ id: 'm', label: 'Market', x: o.market.q, y: o.market.p, guides: true, xTag: 'Q_market', yTag: 'P_market', anchor: neg ? 'se' : 'nw' });
+  if (o.market)
+    points.push({
+      id: 'm',
+      label: 'Market',
+      x: o.market.q,
+      y: o.market.p,
+      guides: true,
+      xTag: 'Q_market',
+      yTag: 'P_market',
+      anchor: neg ? 'se' : 'nw',
+    });
   if (o.social)
-    points.push({ id: 's', label: 'Social optimum', x: o.social.q, y: o.social.p, guides: true, xTag: 'Q*', yTag: 'P*', color: neg ? 'msc' : 'msb', anchor: neg ? 'nw' : 'ne' });
+    points.push({
+      id: 's',
+      label: 'Social optimum',
+      x: o.social.q,
+      y: o.social.p,
+      guides: true,
+      xTag: 'Q*',
+      yTag: 'P*',
+      color: neg ? 'msc' : 'msb',
+      anchor: neg ? 'nw' : 'ne',
+    });
 
   const mscEq = priceEquation(o.msc.c, o.msc.d, 'MSC');
   const msbEq = priceEquation(o.msb.a, -o.msb.b, 'MSB');
@@ -139,14 +162,46 @@ export function ExternalitiesControls({ s, update }: { s: ExternalitiesState; up
         />
       </Group>
       <Group title="Demand = MPB: P = a − bQ">
+        <DemandFormula D={D} onChange={(demand) => set({ demand })} name="MPB" />
         <Param label="a" value={D.a} min={1} max={Math.max(200, D.a)} step={1} inputMax={1e6} onChange={(a) => set({ demand: { ...D, a } })} />
         <Param label="b" value={D.b} min={0.05} max={10} step={0.05} inputMin={0.001} onChange={(b) => set({ demand: { ...D, b } })} />
       </Group>
       <Group title="Supply = MPC: P = c + dQ">
-        <Param label="c" value={S.c} min={0} max={Math.max(s.axes.yMax, S.c)} step={1} inputMax={1e6} onChange={(c) => set({ supply: { ...S, c } })} />
+        <SupplyFormula S={S} onChange={(supply) => set({ supply })} name="MPC" />
+        <Param
+          label="c"
+          value={S.c}
+          min={0}
+          max={Math.max(s.axes.yMax, S.c)}
+          step={1}
+          inputMax={1e6}
+          onChange={(c) => set({ supply: { ...S, c } })}
+        />
         <Param label="d" value={S.d} min={0.05} max={10} step={0.05} inputMin={0.001} onChange={(d) => set({ supply: { ...S, d } })} />
       </Group>
       <Group title={neg ? 'External cost per unit = e₀ + e₁Q' : 'External benefit per unit = e₀ + e₁Q'}>
+        <FormulaInput
+          ariaLabel={neg ? 'MEC formula' : 'MEB formula'}
+          width={220}
+          value={`${neg ? 'MEC' : 'MEB'} = ${polyString([s.e0, s.e1], 'Q')}`}
+          placeholder={neg ? 'MEC = 10 + 0.5Q or MSC = 20 + 1.5Q' : 'MEB = 10 or MSB = 110 − 2Q'}
+          onCommit={(text) => {
+            try {
+              const ext = neg ? 'MEC' : 'MEB';
+              const social = neg ? 'MSC' : 'MSB';
+              const r = parseNamed(text, [ext, social, 'E'], 1, false);
+              // MSC = MPC + MEC and MSB = MPB + MEB: a social curve is converted to the external part.
+              const base = neg ? [S.c, S.d] : [D.a, -D.b];
+              const c = r.name === social ? [(r.coeffs[0] ?? 0) - base[0], (r.coeffs[1] ?? 0) - base[1]] : [r.coeffs[0] ?? 0, r.coeffs[1] ?? 0];
+              if (c[0] < 0) throw new FormulaError(`${ext} must be positive at Q = 0`);
+              if (!neg && c[1] >= D.b) throw new FormulaError('MSB must still slope downward (MEB slope below the demand slope b)');
+              set({ e0: c[0], e1: c[1] });
+              return null;
+            } catch (e) {
+              return formulaError(e);
+            }
+          }}
+        />
         <Param label="e_0" value={s.e0} min={0} max={s.axes.yMax / 2} step={0.5} inputMax={1e6} onChange={(e0) => set({ e0 })} />
         <Param
           label="e_1"

@@ -6,7 +6,9 @@
  *   AFC = FC/q,  AVC = a − b·q + c·q²,  ATC = AFC + AVC
  *   MC  = a − 2b·q + 3c·q²
  * With c > 0 and a > b²/(3c), MC stays positive and MC, AVC and ATC are all U-shaped.
- * Setting b = c = 0 gives constant MC (= a), used by the monopoly "constant MC" option.
+ * The same parameters also hold any typed formula with constant, linear or quadratic MC:
+ *   MC = m₀ + m₁q + m₂q²  ⇔  a = m₀, b = −m₁/2, c = m₂/3  (see costFromMC / costFromTC).
+ * b = c = 0 gives constant MC (= a); c = 0 with b < 0 gives linear, rising MC.
  *
  * Long run: LRATC(q) = A − B·q + C·q² (economies, then diseconomies of scale).
  *   Each plant size q_k has a short-run ATC tangent to LRATC at q_k:
@@ -28,12 +30,23 @@ export const avc = (k: CostParams, q: number) => k.a - k.b * q + k.c * q * q;
 export const atc = (k: CostParams, q: number) => afc(k, q) + avc(k, q);
 export const mc = (k: CostParams, q: number) => k.a - 2 * k.b * q + 3 * k.c * q * q;
 
-/** True when the parameters give U-shaped curves with positive MC. */
+/** True when the parameters give U-shaped curves with positive MC (the classic textbook shape). */
 export function isValidCubic(k: CostParams): boolean {
   return k.c > 0 && k.b >= 0 && k.a - (k.b * k.b) / (3 * k.c) > 0 && k.fc >= 0;
 }
 
+/**
+ * True when a price-taking firm has a well-defined supply curve: FC ≥ 0, MC > 0 for q > 0, and MC
+ * eventually rising (quadratic MC opening upward, or linear MC with a positive slope).
+ */
+export function isValidCost(k: CostParams): boolean {
+  if (!(k.fc >= 0)) return false;
+  if (k.c > 0) return mc(k, qMinMC(k)) > 0;
+  return k.c === 0 && k.b < 0 && k.a >= 0;
+}
+
 export const qMinMC = (k: CostParams) => (k.c > 0 ? Math.max(0, k.b / (3 * k.c)) : 0);
+/** Quantity at minimum AVC (0 when AVC rises from the start). */
 export const qMinAVC = (k: CostParams) => (k.c > 0 ? Math.max(0, k.b / (2 * k.c)) : 0);
 export const minAVC = (k: CostParams) => avc(k, qMinAVC(k));
 export const minMC = (k: CostParams) => mc(k, qMinMC(k));
@@ -44,7 +57,8 @@ export const minMC = (k: CostParams) => mc(k, qMinMC(k));
  */
 export function qMinATC(k: CostParams): number {
   if (k.fc <= 0) return qMinAVC(k);
-  if (k.c <= 0) return NaN;
+  if (k.c === 0) return k.b < 0 ? Math.sqrt(k.fc / -k.b) : NaN; // ATC = FC/q + a − bq
+  if (k.c < 0) return NaN;
   const g = (q: number) => 2 * k.c * q ** 3 - k.b * q * q - k.fc;
   let hi = 1;
   while (g(hi) < 0 && hi < 1e7) hi *= 2;
@@ -57,6 +71,7 @@ export const minATC = (k: CostParams) => atc(k, qMinATC(k));
  * provided P ≥ min AVC; otherwise shut down (q = 0).
  */
 export function firmSupply(k: CostParams, p: number): number {
+  if (k.c === 0 && k.b < 0) return p < k.a - 1e-12 ? 0 : (p - k.a) / (-2 * k.b); // linear MC = a − 2bq
   if (k.c <= 0) return NaN;
   if (p < minAVC(k) - 1e-12) return 0;
   // 3c·q² − 2b·q + (a − p) = 0, larger root
@@ -103,6 +118,22 @@ export function priceTakerOutcome(k: CostParams, p: number): PriceTakerOutcome {
     status,
   };
 }
+
+// ---- Formulas ------------------------------------------------------------------------
+
+/** Cost parameters from MC = m₀ + m₁q + m₂q² and a fixed cost. */
+export function costFromMC(m: number[], fc: number): CostParams {
+  return { fc, a: m[0] ?? 0, b: -(m[1] ?? 0) / 2, c: (m[2] ?? 0) / 3 };
+}
+
+/** Cost parameters from TC = t₀ + t₁q + t₂q² + t₃q³ (t₀ is the fixed cost). */
+export function costFromTC(t: number[]): CostParams {
+  return { fc: t[0] ?? 0, a: t[1] ?? 0, b: -(t[2] ?? 0), c: t[3] ?? 0 };
+}
+
+/** Coefficients of TC and MC by power of q. */
+export const tcCoeffs = (k: CostParams) => [k.fc, k.a, -k.b, k.c];
+export const mcCoeffs = (k: CostParams) => [k.a, -2 * k.b, 3 * k.c];
 
 // ---- Long run ---------------------------------------------------------------------
 

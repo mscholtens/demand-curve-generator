@@ -20,7 +20,7 @@ Drawing these diagrams by hand or in general-purpose software is slow and error-
 | **Welfare ("benevolent dictator")** | Consumer surplus, producer surplus, total surplus and deadweight loss. |
 | **Firm costs** | Fixed, variable, average and marginal cost, profit maximization, and shutdown and break-even prices. Up to five cost or price shifts are compared side by side. |
 | **Short run vs. long run** | Long-run average cost as the envelope of short-run plants, economies of scale, and entry and exit. |
-| **Market structures** | Perfect competition (firm next to market) and monopoly against the competitive benchmark. Oligopoly as a **cartel**: industry and firm side by side, with the fixed price and quota, CS, PS and DWL, and the incentive to cheat. The kinked demand curve is available as an alternative. |
+| **Market structures** | Perfect competition (market on the left, representative firm on the right), including the adjustment from short-run to long-run equilibrium after demand, supply or cost shocks: short-run profit or loss, then entry or exit until the price equals minimum average cost. Paths can start or end in the short run (SRE → LRE → SRE or LRE → SRE → LRE). Monopoly against the competitive benchmark, with constant, linear or quadratic MR and MC typed as formulas. Oligopoly as a **cartel**: industry and firm side by side, with the fixed price and quota, CS, PS and DWL, and the incentive to cheat. The kinked demand curve is available as an alternative. |
 | **Externalities** | Private and social benefit and cost, the socially optimal quantity, deadweight loss, and corrective (Pigouvian) taxes and subsidies. |
 
 Supporting features:
@@ -44,7 +44,7 @@ Supporting features:
 
 - **Straight-line curves.** Demand and supply are linear, which is standard for introductory courses. Cost curves use a cubic total-cost function so they have the usual U-shape. Perfectly elastic or inelastic (horizontal or vertical) demand and supply aren't supported yet. Very flat or very steep slopes come close.
 - **Two oligopoly models.** The cartel and the kinked demand curve are included. Cournot, Bertrand and game-theory payoff matrices are not.
-- **Straight-line formulas only.** Typed formulas must be straight lines. Formulas such as `P = 100/Q` are rejected with an explanation.
+- **Polynomial formulas.** Supply and demand in the market modes are straight lines. Monopoly demand and MR can be quadratic, and cost functions can go up to q³. Formulas such as `P = 100/Q` are rejected with an explanation.
 
 ## Possible next steps
 

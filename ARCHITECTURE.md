@@ -24,14 +24,17 @@ src/
     math.ts               Root finding, golden-section min, Simpson integration, nice ticks, fmt(), polygons
     linear.ts             Linear demand/supply, intersections, shifts, Q-form conversions, equation strings
     market.ts             Tax/subsidy outcome, incidence, CS/PS/DWL polygons, elasticity
-    cost.ts               Cubic short-run costs, shutdown/break-even, price-taker supply; long-run LRATC/SRATC
-    monopoly.ts           MR, MR = MC, competitive benchmark, DWL (numeric integral), polygons
+    cost.ts               Short-run costs (cubic TC, any MC up to q²), shutdown/break-even, price-taker supply; long-run LRATC/SRATC
+    monopoly.ts           Polynomial demand (constant/linear/quadratic) and MR, MR = MC, competitive benchmark, DWL, polygons
+    longrun.ts            Perfect competition: long-run path A → B_k (short run) → C_k (entry/exit) after demand, supply
+                          or cost shocks, constant-cost LRS; shortRunPath() for the same shocks without entry/exit
     kinked.ts             Kinked demand oligopoly: MR gap, regime (kink/raise/cut)
     cartel.ts             Cartel oligopoly: MR = ΣMC, quota, p*_fix, cheating output and gain, CS/PS/DWL
-    parse.ts              Formula parser ("Qd = 50 − 0.5P" → P = a − bQ), FormulaError messages
+    parse.ts              Formula parser: linear ("Qd = 50 − 0.5P") and polynomial named curves ("MR = 100 − 4Q + 0.03Q²")
     externality.ts        MSB/MSC, social optimum, DWL, Pigouvian tax/subsidy
     model.test.ts         Textbook-value tests for the core model
     extras.test.ts        Parser, cartel, producer surplus with negative supply intercept
+    formulas.test.ts      Polynomial formulas, typed costs, monopoly with constant/linear/quadratic MR, long-run path
   render/
     types.ts              GraphSpec, CurveSpec, AreaSpec, PointSpec, TextSpec, DragSpec, ModeOutput, CustomArea
     GraphView.tsx         Generic SVG renderer and interactions (drag, area tool, snapping, label layout, legend)
@@ -125,7 +128,15 @@ History { past, present: AppState, future }   (state/history.ts; only `present` 
   - Supply: `P = c + dQ` (`Supply { c, d }`), with `c ≥ 0` enforced in the UI.
   - The quantity form (`Qd = e − fP`, `Qs = g + hP`) is only an input and display option (`EquationForm`).
 - **Shifts** are horizontal, in quantity units: `shiftDemand(D, dq)`, where `dq > 0` means an increase (rightward). The original curve stays in state and the shift amount is stored separately. That is what allows D₀ and D₁ to be drawn together. "Apply shifts" folds the shift into the base curve.
-- **Formulas** are parsed by `model/parse.ts`. The parser is a small recursive-descent parser for linear expressions in P and Q (implicit multiplication, parentheses, Unicode minus). It solves for `P = intercept + slope·Q`. `parseDemand` requires a negative slope and a positive intercept. `parseSupply` requires a positive slope and allows a negative price intercept: `producerSurplus()` then counts only the area above P = 0.
+- **Formulas** are parsed by `model/parse.ts`, a small recursive-descent parser.
+  - Expressions are `p·P + Σ qᵢ·Qⁱ` up to Q³. It supports implicit multiplication, `^`/`²`/`³`, parentheses and the Unicode minus. P may only appear linearly.
+  - A single word on the left of `=` (`MR`, `MC`, `TC`, `VC`, `LRATC`, `MEC`, `MSC`, …) names the curve. `parseCurve()` returns `{ name, coeffs }`, and `parseNamed()` checks the allowed names and degree.
+  - `parseLinear`, `parseDemand` and `parseSupply` build on it for straight lines. `parseDemand` requires a negative slope and a positive intercept. `parseSupply` requires a positive slope and allows a negative price intercept: `producerSurplus()` then counts only the area above P = 0.
+  - Each mode converts named curves itself:
+    - `parseCostFormula()` (costs.tsx): TC, VC or MC → `CostParams`.
+    - Monopoly: MR → demand with `demandFromMR`.
+    - Externalities: MSC − MPC → MEC.
+  - Shared formula fields are in `ui/curveInputs.tsx` (linear D/S) and `CostFormulaInput` (costs.tsx). Formula commits in Monopoly and Perfect competition also extend the axes when a point would fall outside (`fitMonopolyAxes`, `fitPerfectAxes`).
 - **Market shifts** (`MarketState.shifts`, at most `MAX_SHIFTS` = 5):
   - Each shift is either `parallel` (ΔQ applied to the base curve, so it follows when the base changes) or `formula` (an independent line `P = p0 + slope·Q`).
   - Names are numbered per curve type in list order (D₁, S₁, D₂…), so they stay stable when shifts are toggled.
@@ -140,8 +151,29 @@ History { past, present: AppState, future }   (state/history.ts; only `present` 
   - A single cheater takes p\*_fix as its MR and produces `firmSupply(p*_fix)`. The incentive to cheat is ∫(p\*_fix − MC) from q\*_fix to q_cheat, which equals profit when cheating minus profit at the quota.
 - **Taxes** are modelled on sellers: supply moves up by `t`. **Subsidies** move supply down by `s`. Incidence is independent of who is legally taxed. For linear curves, the buyers' share is `b/(b+d)`.
 - **Short-run costs**: `TC = FC + a·q − b·q² + c·q³` (`CostParams { fc, a, b, c }`).
-  - Valid U-shapes need `c > 0` and `a > b²/(3c)`. `isValidCubic()` checks this and the UI warns when it fails.
-  - Constant MC is the same shape with `b = c = 0`. Monopoly uses this for its "Constant MC" option.
+  - Any typed MC up to q² maps exactly onto these parameters: `MC = m₀ + m₁q + m₂q²` ⇔ `a = m₀, b = −m₁/2, c = m₂/3` (`costFromMC`, `costFromTC`). So "cubic" covers constant, linear and quadratic MC, and the rest of the code needs no separate cost types.
+  - `isValidCost()` is the requirement for a price taker: FC ≥ 0, MC > 0, and MC eventually rising (`c > 0`, or `c = 0` with `b < 0`). `qMinATC`, `qMinAVC` and `firmSupply` have closed forms for the linear-MC case. `isValidCubic()` (the classic U-shape) is kept for reference.
+  - Constant MC is `b = c = 0`. Only the monopoly accepts it (`parseCostFormula(…, allowFlatMC)`), because a price taker with flat MC has no supply curve.
+- **Monopoly demand** is a polynomial `P = d₀ + d₁Q + d₂Q²` (`MonopolyState.demand: number[]`), so `MR = d₀ + 2d₁Q + 3d₂Q²`.
+  - Demand is valid when it starts above 0 and falls, or is horizontal. `demandEnd()` cuts it at P = 0, or where a convex demand would start rising.
+  - With a quadratic MR there can be several MR = MC crossings, and `monopolyOutcome` picks the most profitable one.
+  - Horizontal demand (constant MR) is the price-taker case.
+- **Monopoly costs** are `mcKind` ('constant' | 'linear' | 'quadratic') plus coefficients per shape (`mc: Record<MCKind, number[]>`, so switching shapes keeps each one's values) and `fc`.
+  - `monopolyCost()` maps them to `CostParams` with `costFromMC`. A typed MC or TC formula picks the shape from its degree.
+  - Unlike a price taker, the monopoly accepts falling MC (a natural monopoly). It only rejects MC that starts below 0 or bends downward, and warns when MC turns negative within the graph.
+- **Perfect competition long run** (`model/longrun.ts`, constant-cost industry):
+  - LRS is horizontal at `P_LR = min ATC`.
+  - If D₀ ∩ S isn't at P_LR, supply first shifts in parallel to A.
+  - Up to 5 shocks (`PerfectShift`, `target` 'demand' | 'supply' | 'cost'; a missing `target` in older saved states means 'demand'), applied in order. Each one moves the market from a long-run equilibrium to the short run and back:
+    - demand: ΔQ relative to D₀; the short-run supply is the previous long-run supply `S_(k−1)`.
+    - supply: ΔQ relative to `S_(k−1)` (an outside supply shock), drawn as `S_B`.
+    - cost: `dVC` per unit relative to the base costs (`shiftedCost` adds it to `a`), so MC, AVC and ATC move up by the change since the previous level; market supply moves up by the same amount (`S_B`), and LRS moves to the new min ATC.
+  - `B_k = D_k ∩ S_SR,k` is the short run with a fixed number of firms; `C_k = D_k ∩ LRS_k` on the shifted supply `S_k`.
+  - Start: **Start at LRE / SRE** in the controls (`perfectStart()`) moves market supply onto the LRE or shifts it left of it, so the path starts at A or at a short-run equilibrium E_SR that adjusts to A.
+  - `adjust` per shock (missing = true): off means no entry/exit after the shock, so the path stops at B_k (`lr` null, `sLR` = `sSR`) and the next shock starts from there. Together with the start this gives SRE → LRE → SRE as well as LRE → SRE → LRE. The supply curve the path ends on is drawn solid.
+  - `shortRunPath()` applies the same shocks without entry or exit (Short run view: E₀, E₁…, supply S₀, S₁… after supply and cost shocks).
+  - Names: D_k, ΔS_k, ΔVC_k, numbered per kind in list order. With several LR price levels the graphs show LRS_j, P_{LRj}, MC_j and ATC_j (current level solid, others faded).
+  - The number of firms is `Q·1000/q_LR`, because market Q is in thousands.
 - **Long-run costs**: `LRATC = A − Bq + Cq²`. The SRATC curves are `LRATC(q) + λ(q − q_k)²/q`. They are tangent at `q_k`, never below LRATC, and go to ∞ as q → 0. This is an exact envelope by construction, so there is no numeric envelope fitting.
 - **Kinked demand**:
   - The kink is at `(Q*, P*)`. The upper segment has slope `bUpper` (elastic) and the lower segment has slope `bLower` (inelastic).
@@ -199,7 +231,7 @@ History { past, present: AppState, future }   (state/history.ts; only `present` 
 | 5 | **Input by number fields and sliders, plus dragging on the graph.** Confirmed by the user. | Precision for exam questions, and intuition from direct manipulation. Both edit the same state, so they always agree. |
 | 6 | **English UI, numeric axes, analysis panel.** Confirmed by the user. | Diagrams double as worked solutions. Axis numbers can be hidden in Style for stylized exam sketches. |
 | 7 | **Declarative `GraphSpec` between modes and the renderer.** | One renderer handles drag, labels, export and area marking for every mode. Modes stay small and testable. |
-| 8 | **Two independent panes** for side by side, instead of a fixed comparison view. | One mechanism covers every comparison: before/after a tax, short vs. long run, competition vs. monopoly. Perfect competition's firm and market pair is two graphs inside one pane. |
+| 8 | **Two independent panes** for side by side, instead of a fixed comparison view. | One mechanism covers every comparison: before/after a tax, short vs. long run, competition vs. monopoly. Perfect competition's market and representative-firm pair is two graphs inside one pane (market left, firm right, like the cartel's industry and firm). |
 | 9 | **Shifts stored as ΔQ next to the original curve.** | Both the original (faded) and the shifted curve can be drawn, and arc elasticity between E₀ and E₁ is available. |
 | 10 | **Taxes modelled on sellers.** | Incidence doesn't depend on who is legally taxed. Modelling one side keeps the code and the diagram simple. |
 | 11 | **Long-run SRATC family built analytically**, as `LRATC + λ(q − q_k)²/q`. | Guarantees a correct envelope and tangency without numeric fitting. |
@@ -216,6 +248,10 @@ History { past, present: AppState, future }   (state/history.ts; only `present` 
 | 22 | **SVG export as one combined document with nested `<svg>` elements.** | Graph SVGs already use inline attributes only, so the export is the on-screen drawing itself: no rasterization and nothing to restyle. Nested `<svg>` elements keep each graph's viewBox and clip-path ids (unique per pane and graph). |
 | 23 | **Label renaming as a per-graph override layer, edited by clicking the label in the graph.** | Builders keep generating sensible default names, including shift numbering. The user's names sit on top and survive parameter changes. Clicking the label itself is the most direct way to say which label you mean, compared with a separate list of ids. |
 | 24 | **Zoom with fit-to-window as the default, and collapsible and resizable panels; view preferences kept outside AppState.** | Small laptop screens couldn't show a whole graph. Fit adapts automatically, and manual zoom covers the rest. Fit has a minimum width because a graph below about 450px is unreadable, and scrolling is better than that. Keeping view preferences out of AppState keeps undo, Reset all and exports about the diagram only. |
+| 25 | **Formulas up to Q³ through one parser, mapped onto the existing cost parameters; polynomial demand only in the monopoly.** Requested by the user (constant, linear or quadratic MR). | Every quadratic MC fits `TC = FC + aq − bq² + cq³`, so costs everywhere gain formula entry without a new cost model. Curved demand is limited to the monopoly, where curved MR matters; the market modes keep straight lines, so intersections and surplus formulas stay exact. |
+| 26 | **Long-run adjustment in Perfect competition as A → B → C with up to 5 demand shifts, constant-cost industry.** Chosen by the user. | This is the textbook firm-and-market story. Shifts are relative to D₀ like Market's, and points are lettered A, B, C (B₁, C₁… for several shifts). Increasing- or decreasing-cost industries (sloped LRS) would be a later addition. |
+| 27 | **Supply and cost shocks next to demand shifts in the long-run analysis (up to 5 in total, any order).** Asked for by the user (SRE ↔ LRE with curve shifts). | Covers the three textbook shocks with one path: each is LRE → SRE (B) → LRE (C). Cost shocks are ΔVC per unit relative to the base, like the Costs & Firm shifts; supply shocks are relative to the supply just before, because entry and exit have already moved it. |
+| 28 | **Entry/exit switchable per shock, plus a Start at LRE / SRE switch, instead of separate path presets.** Asked for by the user (SRE → LRE → SRE and LRE → SRE → LRE). | Two small controls cover both named sequences and any longer mix (e.g. two shocks before firms adjust). The start switch only moves the supply curve, so no extra state is needed. |
 
 ## Testing
 
@@ -228,6 +264,11 @@ History { past, present: AppState, future }   (state/history.ts; only `present` 
   - Externality DWL is 37.5.
 
   If you change a default or a formula, keep these tests meaningful.
+- `src/model/formulas.test.ts` covers:
+  - Polynomial and named formulas, and their error messages.
+  - MC and TC mapped onto cost parameters, and a price taker with linear MC.
+  - The monopoly with linear, quadratic, convex and horizontal demand.
+  - The long-run path A → B → C for demand increases and decreases, supply and cost shocks, mixed shocks, shocks without entry/exit (SRE → LRE → SRE), and the short-run path.
 - `src/model/extras.test.ts` covers the formula parser (accepted forms and error cases), the cartel (MR = ΣMC, the cheating incentive, and less output than under competition) and producer surplus with a negative supply intercept.
 - `src/state/history.test.ts` covers undo and redo, merging by time window and by gesture, the history cap, and undoing Reset all.
 - `src/state/reducer.test.ts` covers the merge-on-load behaviour, the core reducer actions, and legend toggles together with clearing.
@@ -241,7 +282,7 @@ History { past, present: AppState, future }   (state/history.ts; only `present` 
 
 ## Known limitations and ideas
 
-- No perfectly elastic or inelastic (horizontal or vertical) curves, because slopes must be > 0. Supporting them needs a `Demand`/`Supply` variant and special cases in `intersect` and the surplus polygons.
+- In the market modes, no perfectly elastic or inelastic (horizontal or vertical) demand or supply, because slopes must be > 0. Horizontal demand exists only in the monopoly, as constant MR. Supporting them needs a `Demand`/`Supply` variant and special cases in `intersect` and the surplus polygons.
 - Supply curves may start below P = 0 (from formulas), but dragging keeps a non-negative intercept non-negative.
 - Legend toggles are visual only. Hiding a curve doesn't remove its equilibrium point or areas; use *Points & notes* or the area entries for those.
 - `layoutLabels` estimates text width from character count. Area labels (at polygon centroids) are not part of the overlap layout.

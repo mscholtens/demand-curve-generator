@@ -85,22 +85,51 @@ export interface CostsState {
   axes: Axes;
 }
 
+export type PerfectShockKind = 'demand' | 'supply' | 'cost';
+
+/**
+ * A shock in perfect competition. `target` is missing in states saved before supply and cost shocks
+ * existed: treat that as 'demand'.
+ *   demand: ΔQ relative to the base demand D₀ (> 0 = increase)
+ *   supply: ΔQ of market supply relative to the supply before the shock (> 0 = to the right)
+ *   cost:   dVC, the change in each firm's variable cost per unit relative to the base costs
+ */
+export interface PerfectShift {
+  id: string;
+  on: boolean;
+  target?: PerfectShockKind;
+  dq: number;
+  dVC?: number;
+  /** Long run: entry/exit follows this shock (missing = true). Off: the path stops at the short-run equilibrium B. */
+  adjust?: boolean;
+}
+
 export interface PerfectState {
   demand: Demand;
   supply: Supply;
   cost: CostParams;
   longRun: boolean;
+  /** Up to MAX_SHIFTS shocks, applied in order (long run: short-run point B, then entry/exit to C). */
+  shifts: PerfectShift[];
   show: { avc: boolean; profit: boolean };
   firmXMax: number;
   marketXMax: number;
   yMax: number;
 }
 
+export type MCKind = 'constant' | 'linear' | 'quadratic';
+
 export interface MonopolyState {
-  demand: Demand;
-  costType: 'cubic' | 'constant';
-  cost: CostParams;
-  constantMC: number;
+  /** Demand (AR) coefficients by power of Q: P = d₀ + d₁Q + d₂Q² (constant, linear or quadratic). */
+  demand: number[];
+  /** Which curve the formula field shows and edits: demand (AR) or MR (the other is derived). */
+  entry: 'demand' | 'mr';
+  /** Shape of marginal cost. Each shape keeps its own coefficients, so switching back and forth loses nothing. */
+  mcKind: MCKind;
+  /** MC coefficients by power of Q per shape: constant [m₀], linear [m₀, m₁], quadratic [m₀, m₁, m₂]. */
+  mc: Record<MCKind, number[]>;
+  /** Fixed cost (only affects ATC and profit). */
+  fc: number;
   show: { cs: boolean; ps: boolean; dwl: boolean; profit: boolean; competitive: boolean; atc: boolean };
   axes: Axes;
 }
